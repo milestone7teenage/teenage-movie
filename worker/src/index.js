@@ -7,6 +7,15 @@ const CORS_HEADERS = {
   'Cache-Control': 'no-store'
 };
 const recentByIp = new Map();
+const VERIFIED_FALLBACKS = [
+  { aliases: ['айда!', 'айда', 'aida!'], result: { id: '7283766', title: 'Айда!', originalTitle: 'Айда!', year: 2026, type: 'TV_SERIES', rating: null } }
+];
+
+export function verifiedFallbackCandidates(query) {
+  const cleaned = normalizeTitle(query).replace(/\b(18\d{2}|19\d{2}|20\d{2}|21\d{2})\b/g, ' ').trim();
+  return VERIFIED_FALLBACKS.filter((entry) => entry.aliases.some((alias) => normalizeTitle(alias) === cleaned))
+    .map((entry) => ({ ...entry.result }));
+}
 
 export function normalizeTitle(value) {
   return String(value || '').normalize('NFKD').toLocaleLowerCase().replace(/[\u0300-\u036f]/g, '')
@@ -189,6 +198,7 @@ async function handleSearch(request, env, origin) {
     try { mapped = await searchWikidata(query); }
     catch { return json({ error: 'Источники поиска временно недоступны. Попробуйте ещё раз.' }, 502, origin); }
   }
+  mapped.push(...verifiedFallbackCandidates(query));
   const ranked = rankCandidates(query, mapped);
   const ai = ranked.autoRedirect ? null : await maybeRankWithAI(query, ranked.results, env);
   if (!ranked.autoRedirect && ai) {

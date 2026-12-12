@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapFilm, mapWikidataEntity, normalizeTitle, rankCandidates } from '../src/index.js';
+import { mapFilm, mapWikidataEntity, normalizeTitle, rankCandidates, verifiedFallbackCandidates } from '../src/index.js';
 
 test('normalizes Russian spelling and punctuation for matching', () => {
   assert.equal(normalizeTitle('Ёжик: начало!'), 'ежик начало');
@@ -62,4 +62,14 @@ test('keeps same localized titles from different years ambiguous even when only 
 
 test('never invents candidates from an empty search result', () => {
   assert.deepEqual(rankCandidates('no such title', []), { autoRedirect: false, results: [], confidence: 'none' });
+});
+
+test('uses the verified Kinopoisk record when Wikidata has no ID for Aida', () => {
+  const [candidate] = verifiedFallbackCandidates('Айда!');
+  assert.equal(candidate.id, '7283766');
+  assert.equal(candidate.type, 'TV_SERIES');
+  const ranked = rankCandidates('Айда!', [candidate]);
+  assert.equal(ranked.autoRedirect, true);
+  assert.equal(ranked.results[0].year, 2026);
+  assert.deepEqual(verifiedFallbackCandidates('другая Айда'), []);
 });
