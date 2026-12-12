@@ -1,6 +1,6 @@
 name = "teenage-movie-api"
 main = "worker/src/index.js"
-compatibility_date = "2026-12-13"
+compatibility_date = "2025-01-01"
 
 [vars]
 # Replace with the exact deployed frontend origin, then keep localhost entries for development.
