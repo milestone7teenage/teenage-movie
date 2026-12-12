@@ -12,7 +12,7 @@
 
 ## Публичный сайт
 
-GitHub Pages: <https://milestone7teenage.github.io/teenage-movie/>. Доступ открыт всем, аккаунт посетителя не нужен. Прямые проверенные ссылки Kinopoisk работают без backend. Для поиска по названию нужен опубликованный Worker; его deployment ждёт разрешения интеграции Cloudflare с GitHub.
+GitHub Pages: <https://milestone7teenage.github.io/teenage-movie/>. Доступ открыт всем, аккаунт посетителя не нужен. Cloudflare Worker уже опубликован по адресу <https://teenage-movie-api.pubgmilestone.workers.dev>; поиск по названию работает через бесплатный Wikidata fallback, секреты для базового режима не нужны.
 
 ## Поиск и стоимость
 
@@ -38,7 +38,7 @@ npx wrangler dev
 
 Worker называется `teenage-movie-api`; frontend настроен на `https://teenage-movie-api.pubgmilestone.workers.dev`.
 
-В Cloudflare Workers & Pages подключите GitHub repository `milestone7teenage/teenage-movie` и задайте deployment для `wrangler.toml` (build command `npm install`, deploy command `npx wrangler deploy`). Для GitHub Actions вместо dashboard integration нужны GitHub secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) и `CLOUDFLARE_ACCOUNT_ID`. Не храните ключи в исходниках. Worker не требует API-секретов для Wikidata fallback.
+Cloudflare Workers & Pages подключён к GitHub repository `milestone7teenage/teenage-movie` и автоматически развёртывает изменения Worker из `main` (build command `npm install`, deploy command `npx wrangler deploy`). Для GitHub Actions вместо dashboard integration нужны GitHub secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) и `CLOUDFLARE_ACCOUNT_ID`. Не храните ключи в исходниках. Worker не требует API-секретов для Wikidata fallback.
 
 ## Ограничения
 
