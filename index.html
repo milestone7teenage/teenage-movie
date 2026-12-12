@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080808">
+  <meta name="description" content="Teenage Movie — быстрый поиск фильмов и сериалов.">
+  <title>Teenage Movie</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080808;--field:#111;--text:#fff;--muted:#858585;--line:#ffffff1a;--line-hover:#ffffff38;--accent:#fff;--danger:#ff7777}
+    *{box-sizing:border-box}
+    html{min-width:320px;background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+    body{margin:0;min-height:100vh;min-height:100svh;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:hidden}
+    main{width:min(760px,calc(100% - 40px));margin:0 auto;padding-top:clamp(64px,12vh,132px)}
+    h1{width:max-content;margin:0 auto 34px;font-size:clamp(22px,3vw,28px);font-weight:550;letter-spacing:-.055em;line-height:1.2;user-select:none;cursor:default}
+    .search-wrap{position:relative}
+    .search-form{height:64px;display:flex;align-items:center;gap:12px;padding:0 10px 0 20px;background:var(--field);border:1px solid var(--line);border-radius:18px;transition:border-color .18s ease,background .18s ease,box-shadow .18s ease}
+    .search-form:hover{border-color:var(--line-hover)}
+    .search-form:focus-within{border-color:#ffffff55;box-shadow:0 0 0 3px #ffffff08;background:#131313}
+    .search-icon{width:20px;height:20px;flex:none;color:#858585}
+    input[type=search]{width:100%;min-width:0;height:100%;padding:0;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:16px;appearance:none}
+    input[type=search]::-webkit-search-cancel-button{display:none}
+    input::placeholder{color:#777;opacity:1}
+    button{font:inherit}
+    .submit{width:44px;height:44px;display:grid;place-items:center;flex:none;border:0;border-radius:13px;background:transparent;color:#aaa;cursor:pointer;transition:background .16s ease,color .16s ease}
+    .submit:hover:not(:disabled){background:#ffffff12;color:white}
+    .submit:focus-visible,.title:focus-visible,.choice:focus-visible,.dialog button:focus-visible,.dialog input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+    .submit:disabled{cursor:default;color:#777}
+    .arrow{width:20px;height:20px}
+    .spinner{width:18px;height:18px;border:2px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:spin .72s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .message{min-height:22px;margin:12px 4px 0;color:var(--muted);font-size:13px;line-height:1.5}
+    .message:empty{display:none}.message[data-kind=error]{color:#e99999}
+    .results{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+    .choice{width:100%;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 16px;text-align:left;color:var(--text);background:#101010;border:1px solid var(--line);border-radius:14px;cursor:pointer;transition:border-color .16s ease,background .16s ease}
+    .choice:hover{background:#151515;border-color:var(--line-hover)}
+    .choice-title{font-size:15px;font-weight:520;line-height:1.35}.choice-meta{flex:none;color:var(--muted);font-size:12px;text-align:right;line-height:1.6}
+    dialog{width:min(420px,calc(100% - 32px));padding:0;color:var(--text);background:#111;border:1px solid #ffffff24;border-radius:18px;box-shadow:0 24px 90px #000b}
+    dialog::backdrop{background:#000b;backdrop-filter:blur(3px)}
+    .dialog{padding:22px}.dialog h2{margin:0 0 18px;font-size:17px;font-weight:550;letter-spacing:-.02em}.dialog label{display:block;margin:0 0 8px;color:#aaa;font-size:12px}
+    .dialog input{width:100%;height:44px;padding:0 12px;color:#fff;background:#090909;border:1px solid var(--line-hover);border-radius:10px;font:inherit;font-size:14px;outline:none}
+    .dialog-status{min-height:20px;margin-top:8px;color:var(--muted);font-size:12px;line-height:1.5}.dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
+    .dialog-actions button{min-height:40px;padding:0 13px;color:#ddd;background:#1a1a1a;border:1px solid var(--line);border-radius:10px;cursor:pointer}.dialog-actions button.primary{color:#111;background:#fff;border-color:#fff}.dialog-actions button:hover{border-color:var(--line-hover)}
+    @media(max-width:480px){main{width:calc(100% - 32px);padding-top:clamp(52px,10vh,88px)}h1{margin-bottom:26px}.search-form{height:58px;padding-left:16px;border-radius:16px}.submit{width:42px;height:42px}.choice{padding:13px 12px;gap:10px}}
+    @media(min-width:1200px){main{width:min(720px,calc(100% - 48px))}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1 class="title" id="site-title" tabindex="0" aria-label="Teenage Movie">Teenage Movie</h1>
+    <div class="search-wrap">
+      <form class="search-form" id="search-form" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4.3 4.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <input id="query" type="search" placeholder="Фильм, сериал или ссылка Kinopoisk..." maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="Название фильма, сериала или ссылка Kinopoisk">
+        <button class="submit" id="submit" type="submit" aria-label="Найти"><svg class="arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </form>
+      <p class="message" id="message" role="status" aria-live="polite"></p>
+      <ul class="results" id="results" aria-label="Результаты поиска"></ul>
+    </div>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form class="dialog" id="settings-form" method="dialog">
+      <h2 id="settings-title">Developer Settings</h2>
+      <label for="player-domain">Player Domain</label>
+      <input id="player-domain" name="domain" type="url" inputmode="url" spellcheck="false" autocomplete="url" aria-describedby="domain-status">
+      <div class="dialog-status" id="domain-status" role="status" aria-live="polite"></div>
+      <div class="dialog-actions">
+        <button type="button" id="reset-domain">Reset to Default</button>
+        <button type="button" id="check-domain">Check Connection</button>
+        <button class="primary" type="submit" id="save-domain">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    (()=>{
+      'use strict';
+      const DEFAULT_PLAYER='https://brogiro.lol';
+      const API_BASE='https://teenage-movie-api.YOUR_SUBDOMAIN.workers.dev';
+      const form=document.querySelector('#search-form'),input=document.querySelector('#query'),submit=document.querySelector('#submit'),message=document.querySelector('#message'),results=document.querySelector('#results');
+      const settings=document.querySelector('#settings'),settingsForm=document.querySelector('#settings-form'),domainInput=document.querySelector('#player-domain'),domainStatus=document.querySelector('#domain-status');
+      let state='idle',tapCount=0,tapTimer=0;
+      function getPlayerDomain(){try{return validateDomain(localStorage.getItem('teenage-movie-player')||DEFAULT_PLAYER).origin}catch{return DEFAULT_PLAYER}}
+      function validateDomain(value){if(typeof value!=='string'||value.length>253||/[\s\\?#]/.test(value))throw new Error('Введите домен в формате https://example.com');const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash||!u.hostname.includes('.')||u.port)throw new Error('Нужен HTTPS-домен без пути и параметров');return u}
+      function playerUrl(id){if(!/^\d{1,12}$/.test(String(id)))throw new Error('Некорректный Kinopoisk ID');const base=validateDomain(getPlayerDomain());base.pathname=`/film/${id}/`;return base.href}
+      function setState(next){state=next;submit.disabled=next==='loading'||next==='redirecting';submit.innerHTML=next==='loading'?'<span class="spinner" aria-hidden="true"></span>':'<svg class="arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';submit.setAttribute('aria-label',next==='loading'?'Поиск выполняется':'Найти')}
+      function say(text,kind=''){message.textContent=text;message.dataset.kind=kind}
+      function parseKinopoiskUrl(value){let u;try{u=new URL(value)}catch{return null}if(!['http:','https:'].includes(u.protocol)||!['kinopoisk.ru','www.kinopoisk.ru'].includes(u.hostname.toLowerCase())||u.username||u.password)return {invalid:true};const match=u.pathname.match(/^\/(film|series)\/(\d{1,12})\/?$/);if(!match||Number(match[2])<1)return {invalid:true};return {id:match[2]}}
+      function redirect(id){setState('redirecting');location.assign(playerUrl(id))}
+      function renderCandidates(items){results.replaceChildren();items.forEach(item=>{const li=document.createElement('li'),button=document.createElement('button'),title=document.createElement('span'),meta=document.createElement('span');button.type='button';button.className='choice';title.className='choice-title';meta.className='choice-meta';title.textContent=item.title||item.nameRu||item.nameEn||'Без названия';meta.textContent=[item.year,item.type==='TV_SERIES'||item.type==='TV_SHOW'?'Сериал':'Фильм',item.rating?`★ ${item.rating}`:''].filter(Boolean).join(' · ');button.append(title,meta);button.addEventListener('click',()=>redirect(item.id));li.append(button);results.append(li)})}
+      async function searchByTitle(query){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);try{const res=await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}`,{signal:controller.signal,headers:{Accept:'application/json'}});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||'Поиск временно недоступен. Попробуйте ещё раз.');if(!Array.isArray(data.results)||!data.results.length){setState('not-found');say('Ничего не найдено. Проверьте название и попробуйте ещё раз.');return}if(data.autoRedirect&&data.results[0]?.id){redirect(data.results[0].id);return}setState('ambiguous');say('Выберите подходящий вариант.');renderCandidates(data.results)}catch(error){setState('error');const text=error.name==='AbortError'?'Поиск не ответил вовремя. Попробуйте ещё раз.':error.name==='TypeError'?'Нет соединения с поиском. Проверьте сеть и попробуйте ещё раз.':error.message||'Не удалось выполнить поиск. Попробуйте ещё раз.';say(text,'error')}finally{clearTimeout(timer)}}
+      form.addEventListener('submit',event=>{event.preventDefault();const query=input.value.trim();if(!query)return;results.replaceChildren();say('');const parsed=parseKinopoiskUrl(query);if(parsed?.invalid){setState('error');say('Введите корректную ссылку Kinopoisk или название.','error');return}if(parsed?.id){try{redirect(parsed.id)}catch{setState('error');say('Не удалось сформировать ссылку плеера.','error')}return}if(/^https?:\/\//i.test(query)){setState('error');say('Поддерживаются только ссылки Kinopoisk на фильмы и сериалы.','error');return}setState('loading');searchByTitle(query)});
+      function openSettings(){domainInput.value=getPlayerDomain();domainStatus.textContent='';settings.showModal()}
+      function titleTap(){tapCount++;clearTimeout(tapTimer);tapTimer=setTimeout(()=>tapCount=0,1200);if(tapCount>=5){tapCount=0;openSettings()}}
+      // Keyboard activation of an h1 already produces a click event; one handler avoids double counting.
+      document.querySelector('#site-title').addEventListener('click',titleTap);
+      settingsForm.addEventListener('submit',event=>{event.preventDefault();try{const domain=validateDomain(domainInput.value.trim()).origin;localStorage.setItem('teenage-movie-player',domain);domainInput.value=domain;domainStatus.textContent='Домен сохранён.';domainStatus.style.color='#aaa'}catch(error){domainStatus.textContent=error.message;domainStatus.style.color='#e99999'}});
+      document.querySelector('#reset-domain').addEventListener('click',()=>{localStorage.removeItem('teenage-movie-player');domainInput.value=DEFAULT_PLAYER;domainStatus.textContent='Восстановлен домен по умолчанию.';domainStatus.style.color='#aaa'});
+      document.querySelector('#check-domain').addEventListener('click',async()=>{let url;try{url=validateDomain(domainInput.value.trim()).origin}catch(error){domainStatus.textContent=error.message;domainStatus.style.color='#e99999';return}domainStatus.textContent='Проверяем доступность…';domainStatus.style.color='#aaa';try{await Promise.race([fetch(url,{mode:'no-cors',cache:'no-store'}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),6000))]);domainStatus.textContent='Домен отвечает на сетевой запрос.';domainStatus.style.color='#aaa'}catch{domainStatus.textContent='Ответ не подтверждён. Блокировка CORS может мешать браузерной проверке.';domainStatus.style.color='#e99999'}});
+      input.addEventListener('input',()=>{if(state!=='loading'&&state!=='redirecting'){setState('idle');if(results.children.length===0)say('')}});
+    })();
+  </script>
+</body>
+</html>
