@@ -175,9 +175,10 @@ async function handleSearch(request, env, origin) {
   const url = new URL(request.url);
   const query = (url.searchParams.get('q') || '').trim();
   if (!query || query.length > 100 || /[\u0000-\u001f]/.test(query)) return json({ error: 'Введите название длиной до 100 символов.' }, 400, origin);
+  const verifiedFallbacks = verifiedFallbackCandidates(query);
   const cache = caches.default;
   const cacheKey = new Request(`${url.origin}/_cache/search-v2/${encodeURIComponent(normalizeTitle(query))}`);
-  const cached = await cache.match(cacheKey);
+  const cached = verifiedFallbacks.length ? null : await cache.match(cacheKey);
   if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), ...CORS_HEADERS, ...(origin ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {}), 'Cache-Control': 'no-store' } });
 
   let mapped = [];
@@ -198,7 +199,7 @@ async function handleSearch(request, env, origin) {
     try { mapped = await searchWikidata(query); }
     catch { return json({ error: 'Источники поиска временно недоступны. Попробуйте ещё раз.' }, 502, origin); }
   }
-  mapped.push(...verifiedFallbackCandidates(query));
+  mapped.push(...verifiedFallbacks);
   const ranked = rankCandidates(query, mapped);
   const ai = ranked.autoRedirect ? null : await maybeRankWithAI(query, ranked.results, env);
   if (!ranked.autoRedirect && ai) {
