@@ -50,6 +50,16 @@ test('does not auto-select when another result has a closely related title', () 
   assert.equal(data.results.length, 2);
 });
 
+test('keeps same localized titles from different years ambiguous even when only one English alias is exact', () => {
+  const data = rankCandidates('Dune', [
+    { id: '2882', title: 'Дюна', originalTitle: 'Dune', year: 1984, type: 'FILM', rating: null },
+    { id: '409424', title: 'Дюна', originalTitle: 'Дюна: Часть первая', year: 2021, type: 'FILM', rating: null }
+  ]);
+  assert.equal(data.autoRedirect, false);
+  assert.equal(data.results.length, 2);
+  assert.equal(rankCandidates('Dune 1984', data.results).autoRedirect, true);
+});
+
 test('never invents candidates from an empty search result', () => {
   assert.deepEqual(rankCandidates('no such title', []), { autoRedirect: false, results: [], confidence: 'none' });
 });

@@ -63,7 +63,13 @@ export function rankCandidates(query, candidates) {
     return { ...item, _score: score, _yearMatch: Boolean(yearMatch && Number(item.year) === Number(yearMatch[0])) };
   }).sort((a, b) => Number(b._yearMatch) - Number(a._yearMatch) || b._score - a._score || (b.rating || 0) - (a.rating || 0));
   const exactMatches = ranked.filter((item) => item._score === 1 && (!yearMatch || item._yearMatch));
-  const autoRedirect = exactMatches.length === 1 && !ranked.some((item) => item.id !== exactMatches[0].id && item._score >= 0.78 && (!yearMatch || item._yearMatch));
+  const selected = exactMatches[0];
+  const hasCompetingTitle = selected && ranked.some((item) => {
+    if (item.id === selected.id || (yearMatch && !item._yearMatch)) return false;
+    const samePrimaryTitle = normalizeTitle(item.title) === normalizeTitle(selected.title);
+    return item._score >= 0.78 || samePrimaryTitle;
+  });
+  const autoRedirect = exactMatches.length === 1 && !hasCompetingTitle;
   return {
     autoRedirect,
     results: ranked.slice(0, 8).map(({ _score, _yearMatch, ...item }) => item),
@@ -161,7 +167,7 @@ async function handleSearch(request, env, origin) {
   const query = (url.searchParams.get('q') || '').trim();
   if (!query || query.length > 100 || /[\u0000-\u001f]/.test(query)) return json({ error: 'Введите название длиной до 100 символов.' }, 400, origin);
   const cache = caches.default;
-  const cacheKey = new Request(`${url.origin}/_cache/search/${encodeURIComponent(normalizeTitle(query))}`);
+  const cacheKey = new Request(`${url.origin}/_cache/search-v2/${encodeURIComponent(normalizeTitle(query))}`);
   const cached = await cache.match(cacheKey);
   if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), ...CORS_HEADERS, ...(origin ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {}), 'Cache-Control': 'no-store' } });
 
