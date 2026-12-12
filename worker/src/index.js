@@ -29,6 +29,28 @@ export function mapFilm(film) {
   };
 }
 
+export function mapWikidataEntity(entity) {
+  const claim = entity?.claims?.P2603?.find((item) => item?.mainsnak?.datavalue?.value);
+  const rawId = claim?.mainsnak?.datavalue?.value;
+  if (!/^\d{1,12}$/.test(String(rawId || ''))) return null;
+  const label = (language) => String(entity?.labels?.[language]?.value || '').trim();
+  const aliases = (language) => (entity?.aliases?.[language] || []).map((item) => String(item.value || '').trim()).filter(Boolean);
+  const ru = label('ru');
+  const en = label('en');
+  const title = (ru || en).slice(0, 180);
+  if (!title) return null;
+  const date = entity?.claims?.P577?.find((item) => item?.mainsnak?.datavalue?.value?.time)?.mainsnak.datavalue.value.time || '';
+  const yearMatch = String(date).match(/[+-](\d{4})-/);
+  const instanceIds = (entity?.claims?.P31 || []).map((item) => item?.mainsnak?.datavalue?.value?.id).filter(Boolean);
+  const type = instanceIds.includes('Q5398426') ? 'TV_SERIES' : instanceIds.some((id) => ['Q11424', 'Q506240', 'Q202866', 'Q24862'].includes(id)) ? 'FILM' : '';
+  return {
+    id: String(Number(rawId)), title,
+    originalTitle: (en && en !== title ? en : [...aliases('en'), ...aliases('ru')].find((item) => normalizeTitle(item) !== normalizeTitle(title)) || '').slice(0, 180),
+    year: yearMatch ? Number(yearMatch[1]) : null,
+    type, rating: null
+  };
+}
+
 export function rankCandidates(query, candidates) {
   const cleaned = normalizeTitle(query);
   const yearMatch = cleaned.match(/\b(18\d{2}|19\d{2}|20\d{2}|21\d{2})\b/);
@@ -41,7 +63,7 @@ export function rankCandidates(query, candidates) {
     return { ...item, _score: score, _yearMatch: Boolean(yearMatch && Number(item.year) === Number(yearMatch[0])) };
   }).sort((a, b) => Number(b._yearMatch) - Number(a._yearMatch) || b._score - a._score || (b.rating || 0) - (a.rating || 0));
   const exactMatches = ranked.filter((item) => item._score === 1 && (!yearMatch || item._yearMatch));
-  const autoRedirect = exactMatches.length === 1;
+  const autoRedirect = exactMatches.length === 1 && !ranked.some((item) => item.id !== exactMatches[0].id && item._score >= 0.78 && (!yearMatch || item._yearMatch));
   return {
     autoRedirect,
     results: ranked.slice(0, 8).map(({ _score, _yearMatch, ...item }) => item),
@@ -104,33 +126,63 @@ async function maybeRankWithAI(query, results, env) {
   } catch { return null; }
 }
 
+async function searchWikidata(query) {
+  const api = 'https://www.wikidata.org/w/api.php';
+  const headers = { Accept: 'application/json', 'User-Agent': 'TeenageMovie/1.0 (https://github.com/milestone7teenage/teenage-movie)' };
+  const terms = [...new Set([query, query.replace(/\b(18\d{2}|19\d{2}|20\d{2}|21\d{2})\b/g, '').trim()].filter(Boolean))].slice(0, 2);
+  const searchIds = [];
+  let successfulSearches = 0;
+  for (const term of terms) {
+    try {
+      const url = new URL(api);
+      url.search = new URLSearchParams({ action: 'wbsearchentities', search: term, language: 'ru', uselang: 'ru', type: 'item', format: 'json', limit: '10' });
+      const response = await timedFetch(url, { headers }, 5500);
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (!Array.isArray(data.search)) continue;
+      successfulSearches++;
+      searchIds.push(...data.search.map((item) => item.id).filter((id) => /^Q\d+$/.test(id)));
+    } catch { /* Continue with the remaining term lookup. */ }
+  }
+  if (!successfulSearches) throw new Error('Wikidata search unavailable');
+  const ids = [...new Set(searchIds)].slice(0, 20);
+  if (!ids.length) return [];
+  const detailUrl = new URL(api);
+  detailUrl.search = new URLSearchParams({ action: 'wbgetentities', ids: ids.join('|'), props: 'labels|aliases|claims', languages: 'ru|en', format: 'json' });
+  const detail = await timedFetch(detailUrl, { headers }, 6500);
+  if (!detail.ok) throw new Error('Wikidata details unavailable');
+  const payload = await detail.json();
+  return Object.values(payload.entities || {}).map(mapWikidataEntity).filter(Boolean);
+}
+
 async function handleSearch(request, env, origin) {
   if (limited(request)) return json({ error: 'Слишком много запросов. Подождите немного и попробуйте ещё раз.' }, 429, origin);
   const url = new URL(request.url);
   const query = (url.searchParams.get('q') || '').trim();
   if (!query || query.length > 100 || /[\u0000-\u001f]/.test(query)) return json({ error: 'Введите название длиной до 100 символов.' }, 400, origin);
-  if (!env.KINOPOISK_API_KEY) return json({ error: 'Поиск пока не настроен. Администратору нужно добавить ключ Kinopoisk API.' }, 503, origin);
-
   const cache = caches.default;
   const cacheKey = new Request(`${url.origin}/_cache/search/${encodeURIComponent(normalizeTitle(query))}`);
   const cached = await cache.match(cacheKey);
   if (cached) return new Response(cached.body, { status: 200, headers: { ...Object.fromEntries(cached.headers), ...CORS_HEADERS, ...(origin ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {}), 'Cache-Control': 'no-store' } });
 
-  const upstream = new URL('https://kinopoiskapiunofficial.tech/api/v2.1/films/search-by-keyword');
-  upstream.searchParams.set('keyword', query);
-  let response;
-  try {
-    response = await timedFetch(upstream, { headers: { 'X-API-KEY': env.KINOPOISK_API_KEY, Accept: 'application/json' } });
-  } catch (error) {
-    return json({ error: error.name === 'AbortError' ? 'Источник поиска не ответил вовремя. Повторите попытку.' : 'Источник поиска временно недоступен.' }, 502, origin);
+  let mapped = [];
+  let upstreamFailed = false;
+  if (env.KINOPOISK_API_KEY) {
+    const upstream = new URL('https://kinopoiskapiunofficial.tech/api/v2.1/films/search-by-keyword');
+    upstream.searchParams.set('keyword', query);
+    try {
+      const response = await timedFetch(upstream, { headers: { 'X-API-KEY': env.KINOPOISK_API_KEY, Accept: 'application/json' } });
+      if (response.ok) {
+        const payload = await response.json();
+        const raw = Array.isArray(payload.films) ? payload.films : Array.isArray(payload.items) ? payload.items : [];
+        mapped = raw.map(mapFilm).filter(Boolean);
+      } else upstreamFailed = true;
+    } catch { upstreamFailed = true; }
   }
-  if (response.status === 401 || response.status === 403) return json({ error: 'Ключ поиска не принят. Администратору нужно проверить Kinopoisk API key.' }, 502, origin);
-  if (response.status === 429) return json({ error: 'Лимит поиска исчерпан. Попробуйте позже.' }, 429, origin);
-  if (!response.ok) return json({ error: 'Источник поиска временно недоступен.' }, 502, origin);
-  let payload;
-  try { payload = await response.json(); } catch { return json({ error: 'Источник поиска вернул некорректный ответ.' }, 502, origin); }
-  const raw = Array.isArray(payload.films) ? payload.films : Array.isArray(payload.items) ? payload.items : [];
-  const mapped = raw.map(mapFilm).filter(Boolean);
+  if (!mapped.length) {
+    try { mapped = await searchWikidata(query); }
+    catch { return json({ error: 'Источники поиска временно недоступны. Попробуйте ещё раз.' }, 502, origin); }
+  }
   const ranked = rankCandidates(query, mapped);
   const ai = ranked.autoRedirect ? null : await maybeRankWithAI(query, ranked.results, env);
   if (!ranked.autoRedirect && ai) {
